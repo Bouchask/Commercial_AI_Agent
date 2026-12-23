@@ -1,62 +1,58 @@
-import os
-import sys
-import json
-import logging
+"""Offline integration coverage for the current LangGraph workflow.
 
-# Ensure backend module can be imported
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+The executor is a deterministic test double; no model, database, email,
+or calendar service is contacted by this test.
+"""
+from unittest.mock import MagicMock
 
-from backend.agents.orchestrator import Orchestrator
-from backend.mcp.database.server import register_database_tools
-from backend.mcp.spreadsheet.server import register_spreadsheet_tools
-from backend.mcp.document.server import register_document_tools
-from backend.mcp.email.server import register_email_tools
+from langgraph.checkpoint.memory import MemorySaver
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-logger = logging.getLogger("E2E_Test")
+from backend.agents.langgraph_orchestrator import LangGraphOrchestrator
+from backend.execution.state_machine import ExecutionState
 
-def run_e2e_test():
-    logger.info("1. Registering all MCP Tools...")
-    register_database_tools()
-    register_spreadsheet_tools()
-    register_document_tools()
-    register_email_tools()
-    
-    logger.info("2. Initializing Orchestrator (Loads LLM models...)")
-    orchestrator = Orchestrator()
-    
-    # Example Prompt
-    prompt = "I need a quote for Mr. Bouchak Yahya for an E-commerce Website at 5000 MAD. Please add it to the database, generate the PDF quote, and email it to mr.bouchakyahya@gmail.com with the products CSV attached."
-    
-    logger.info(f"3. Submitting Prompt: '{prompt}'")
-    result = orchestrator.process_request(prompt)
-    
-    # Handle Human Approval Loop
-    while result.get("status") == "waiting_approval":
-        execution_id = result.get("execution_id")
-        step_id = result.get("step")
-        tool_name = result.get("tool")
-        arguments = result.get("arguments")
-        
-        logger.warning(f"--- HUMAN APPROVAL REQUIRED ---")
-        logger.warning(f"Tool '{tool_name}' wants to run with arguments: {json.dumps(arguments, indent=2)}")
-        logger.warning(f"Automatically approving for test purposes...")
-        
-        result = orchestrator.process_approval(execution_id, step_id, approved=True)
-        
-    logger.info("4. Final Result from Orchestrator:")
-    
-    if result.get("status") == "completed":
-        logger.info("\n=== AGENT RESPONSE ===")
-        print(result.get("response"))
-        logger.info("======================\n")
-        logger.info("Execution was fully completed successfully!")
-    else:
-        logger.error(f"Workflow failed: {json.dumps(result, indent=2)}")
 
-if __name__ == "__main__":
-    # Load environment variables
-    from dotenv import load_dotenv
-    load_dotenv()
-    
-    run_e2e_test()
+def test_graph_pauses_and_resumes_after_explicit_approval():
+    orchestrator = LangGraphOrchestrator.__new__(LangGraphOrchestrator)
+    orchestrator.checkpointer = MemorySaver()
+    orchestrator._build_context = MagicMock(return_value="")
+    orchestrator.prompt_engineer = MagicMock()
+    orchestrator.prompt_engineer.analyze.return_value = {"actions": ["email.send"]}
+    orchestrator.planner = MagicMock()
+    arguments = {"to": "recipient@example.com", "subject": "Test"}
+    orchestrator.planner.plan.return_value = {
+        "steps": [
+            {"id": 1, "tool": "email.send", "arguments": arguments, "depends_on": []}
+        ]
+    }
+    orchestrator.response_agent = MagicMock()
+    orchestrator.response_agent.generate_response.return_value = "Email sent."
+    orchestrator.executor = MagicMock()
+
+    def execute(execution_id, plan, state_machine, approved_step_ids, prior_results):
+        if 1 not in approved_step_ids:
+            state_machine.transition_to(ExecutionState.WAITING_APPROVAL)
+            return {"step": 1, "tool": "email.send", "arguments": arguments, "results": {}}
+        state_machine.transition_to(ExecutionState.COMPLETED)
+        return {"results": {1: {"success": True, "data": {"sent": True}}}}
+
+    orchestrator.executor.execute_plan.side_effect = execute
+    graph = orchestrator._build_graph()
+    config = {"configurable": {"thread_id": "offline-approval-test"}}
+    state = graph.invoke(
+        {"execution_id": "offline-approval-test", "user_input": "Send a test email", "approved_step_ids": []},
+        config,
+    )
+
+    assert state["status"] == "waiting_approval"
+    assert state["pending_approval"] == {"step": 1, "tool": "email.send", "arguments": arguments}
+    assert orchestrator.executor.execute_plan.call_count == 1
+    orchestrator.response_agent.generate_response.assert_not_called()
+
+    graph.update_state(config, {"approved_step_ids": [1]})
+    completed = graph.invoke(None, config)
+
+    assert completed["status"] == "completed"
+    assert completed["final_response"] == "Email sent."
+    assert completed["results"][1]["data"]["sent"] is True
+    assert orchestrator.executor.execute_plan.call_count == 2
+    assert orchestrator.executor.execute_plan.call_args.kwargs["approved_step_ids"] == [1]
