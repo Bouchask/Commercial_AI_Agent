@@ -1,4 +1,11 @@
-# 🤖 Commercial AI Agent
+# Commercial AI Agent — Agentic Business Automation
+
+[![CI](https://github.com/Bouchask/Commercial_AI_Agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bouchask/Commercial_AI_Agent/actions/workflows/ci.yml)
+
+**English overview:** A full-stack agent application for business workflows. LangGraph coordinates intent analysis, planning, MCP tool execution and response generation. The UI presents approval prompts before sensitive actions; the system uses Flask, React and PostgreSQL. The [demo](https://agent.yahya.ink) may require authentication. The application code lives in [`commercial-ai-agent/`](commercial-ai-agent/).
+
+**Engineering evidence:** the CI checks the backend Python test suite and frontend production build. Offline regression tests cover the approval pause/resume flow, typed dependent tool arguments and authentication boundaries. Live Google and LLM integrations still require credentials and separate end-to-end validation.
+
 
 > **Assistant commercial intelligent** qui automatise la création de devis, la gestion des clients, l'envoi d'e-mails et la planification de réunions — le tout via une interface conversationnelle en langage naturel.
 
@@ -249,7 +256,7 @@ L'application utilise le protocole **MCP (Model Context Protocol)** pour structu
 | `utils.calculate` | Évalue une expression mathématique | ❌ |
 | `utils.prepare_quote_items` | Prépare les lignes, calcule la TVA et les totaux d'un devis | ❌ |
 
-> **Note sur les approbations :** Les actions à ✅ nécessitent une confirmation explicite de l'utilisateur dans l'interface avant d'être exécutées. C'est une mesure de sécurité qui garantit que l'agent n'envoie jamais d'emails ou ne crée jamais de fichiers sans votre accord.
+> **Note sur les approbations :** Les actions à ✅ nécessitent une confirmation explicite de l'utilisateur dans l'interface avant d'être exécutées. Ce mécanisme doit être testé séparément avec une configuration d'intégration ; il ne constitue pas à lui seul une garantie de sécurité.
 
 ---
 
@@ -357,7 +364,7 @@ Quand l'agent veut effectuer une action irréversible (envoyer un email, créer 
 
 ## ⚙️ Variables d'Environnement
 
-Copiez `.env.example` vers `.env` et remplissez :
+Utilisez `.env.example` comme référence. Les paramètres backend sont lus depuis les variables d'environnement ou `backend/.env`. Renseignez uniquement les paramètres nécessaires, sans committer de secrets :
 
 ```env
 # ── Environnement ──
@@ -396,35 +403,35 @@ CORS_ORIGINS=https://agent.yahya.ink
 ### 1. Backend
 
 ```bash
-git clone https://github.com/Bouchask/assitance-ai.git
-cd assitance-ai/commercial-ai-agent
+git clone https://github.com/Bouchask/Commercial_AI_Agent.git
+cd Commercial_AI_Agent/commercial-ai-agent
 
 # Créer l'environnement virtuel
 python -m venv .venv
 source .venv/bin/activate   # Windows : .venv\Scripts\activate
 
 # Installer les dépendances
-pip install -r requirements.txt
+python -m pip install -r backend/requirements.txt
 
-# Configurer l'environnement
-cp .env.example .env
-# → Éditez .env avec vos clés
-
-# Créer les tables en base de données
-python -c "from backend.database.session import Base, engine; from backend.models import *; Base.metadata.create_all(engine)"
+# Configurer une base locale et un secret de session (Linux/macOS)
+export APP_ENV=development
+export DATABASE_URL=sqlite:///local-dev.db
+export JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+# Pour les intégrations, ajouter les variables LLM et Google requises dans backend/.env
+# La factory Flask initialise les tables au démarrage.
 
 # Lancer le serveur de développement
 python backend/run.py
-# → API disponible sur http://localhost:5000
+# → API disponible sur http://localhost:5001
 ```
 
 ### 2. Frontend
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
-# → Interface disponible sur http://localhost:5175
+# → Interface Vite : http://localhost:5173 par défaut
 ```
 
 ### 3. LLM Local (optionnel, sans Groq)
@@ -437,6 +444,18 @@ ollama pull gemma4:12b-mlx
 ```
 
 ---
+
+## Testing & validation
+
+From `commercial-ai-agent/`, run the same checks as CI:
+
+```bash
+python -m compileall -q backend api
+PYTHONPATH=. python -m pytest backend/tests -q
+cd frontend && npm ci && npm run build
+```
+
+The pytest fixtures use an isolated SQLite database. Automated checks are not a substitute for live OAuth, real model quality evaluation, provider latency testing or an independent security audit. Use test credentials and synthetic client data when evaluating the application.
 
 ## ☁️ Déploiement Vercel
 
