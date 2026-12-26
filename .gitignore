@@ -1,19 +1,81 @@
+# =========================
+# Mac OS
+# =========================
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# =========================
+# Python / Backend
+# =========================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+.venv
+backend/venv/
+backend/.env
+backend/.env.local
+backend/commercial.db
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+logs/
+
+# =========================
+# Node / Frontend
+# =========================
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+frontend/npm-debug.log*
+frontend/yarn-debug.log*
+frontend/yarn-error.log*
+
+# =========================
+# IDEs and Editors
+# =========================
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# =========================
+# Project Specific (Data)
+# =========================
+data/*.pdf
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+commercial.db
+.vercel
+.env*
+!.env.example
+
 # Databases
 *.db
 *.db-shm
 *.db-wal
 *.sqlite
 *.sqlite3
-
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-venv/
 .venv/
-env/
-
-# Node
 node_modules/
-dist/
-.DS_Store
+
+# Local Netlify folder
+.netlify
+
+# Local tools and generated meeting records
+.markdown-collab/
+/data/clients/
+/package-lock.json

@@ -1,0 +1,17 @@
+backend/venv
+frontend/node_modules
+.venv
+commercial.db
+commercial.db-shm
+commercial.db-wal
+
+backend/.env
+local-dev.db*
+
+.netlify
+.markdown-collab
+data/clients
+frontend
+backend/tests
+htmlcov
+**/__pycache__

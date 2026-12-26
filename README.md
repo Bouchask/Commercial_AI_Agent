@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Bouchask/Commercial_AI_Agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bouchask/Commercial_AI_Agent/actions/workflows/ci.yml)
 
-**English overview:** A full-stack agent application for business workflows. LangGraph coordinates intent analysis, planning, MCP tool execution and response generation. The UI presents approval prompts before sensitive actions; the system uses Flask, React and PostgreSQL. The [demo](https://agent.yahya.ink) may require authentication. The application code lives in [`commercial-ai-agent/`](commercial-ai-agent/).
+**English overview:** A full-stack agent application for business workflows. LangGraph coordinates intent analysis, planning, MCP tool execution and response generation. The UI presents approval prompts before sensitive actions; the system uses Flask, React and PostgreSQL. The [demo](https://agent.yahya.ink) may require authentication. See the [architecture overview](docs/overview.md).
 
 **Engineering evidence:** the CI checks the backend Python test suite and frontend production build. Offline regression tests cover the approval pause/resume flow, typed dependent tool arguments and authentication boundaries. Live Google and LLM integrations still require credentials and separate end-to-end validation.
 
@@ -31,7 +31,7 @@
 - [Frontend](#-frontend)
 - [Variables d'environnement](#-variables-denvironnement)
 - [Installation locale](#-installation-locale)
-- [Déploiement Vercel](#-déploiement-vercel)
+- [Déploiement](#-déploiement)
 - [Flux de travail](#-flux-de-travail)
 
 ---
@@ -364,90 +364,32 @@ Quand l'agent veut effectuer une action irréversible (envoyer un email, créer 
 
 ## ⚙️ Variables d'Environnement
 
-Utilisez `.env.example` comme référence. Les paramètres backend sont lus depuis les variables d'environnement ou `backend/.env`. Renseignez uniquement les paramètres nécessaires, sans committer de secrets :
-
-```env
-# ── Environnement ──
-APP_ENV=production
-FRONTEND_URL=https://agent.yahya.ink
-
-# ── Base de Données ──
-DATABASE_URL=postgresql+psycopg://user:password@host:5432/dbname
-
-# ── LLM Provider ──
-LLM_PROVIDER=groq                    # "groq" (production) ou "ollama" (local)
-GROQ_API_KEY=gsk_...                 # Clé API Groq
-GROQ_MODEL=qwen/qwen3.8-27b         # Modèle principal
-GROQ_FAST_MODEL=qwen/qwen3.8-27b   # Modèle rapide
-
-# ── Google OAuth ──
-GOOGLE_CLIENT_ID=xxx.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=GOCSPX-...
-
-# ── Sécurité ──
-JWT_SECRET=un_secret_aleatoire_de_32_caracteres_minimum
-
-# ── CORS ──
-CORS_ORIGINS=https://agent.yahya.ink
-```
-
----
+Le backend lit [backend/.env.example](backend/.env.example) comme modèle pour créer `backend/.env` avec la commande ci-dessous. Les paramètres Vite sont décrits dans [frontend/.env.example](frontend/.env.example).
 
 ## 🚀 Installation Locale
 
-### Prérequis
-- Python 3.11+
-- Node.js 20+
-- PostgreSQL (ou utiliser SQLite pour le dev)
-
-### 1. Backend
+Voir le [guide backend, API et rôles](backend/README.md) pour les fournisseurs IA, les autorisations Google et les exemples de requêtes.
 
 ```bash
-git clone https://github.com/Bouchask/Commercial_AI_Agent.git
-cd Commercial_AI_Agent/commercial-ai-agent
-
-# Créer l'environnement virtuel
-python -m venv .venv
-source .venv/bin/activate   # Windows : .venv\Scripts\activate
-
-# Installer les dépendances
+python3.12 -m venv .venv
+source .venv/bin/activate
 python -m pip install -r backend/requirements.txt
-
-# Configurer une base locale et un secret de session (Linux/macOS)
-export APP_ENV=development
-export DATABASE_URL=sqlite:///local-dev.db
-export JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-# Pour les intégrations, ajouter les variables LLM et Google requises dans backend/.env
-# La factory Flask initialise les tables au démarrage.
-
-# Lancer le serveur de développement
-python backend/run.py
-# → API disponible sur http://localhost:5001
+npm --prefix frontend ci
+python -m backend.scripts.setup_local --email commercial@example.com --role SALES
+python -m flask --app backend.run:app run --host 127.0.0.1 --port 5001 --no-reload
 ```
 
-### 2. Frontend
+Dans un second terminal depuis la racine, lancer l’interface sur http://127.0.0.1:5173.
 
 ```bash
-cd frontend
-npm ci
-npm run dev
-# → Interface Vite : http://localhost:5173 par défaut
-```
-
-### 3. LLM Local (optionnel, sans Groq)
-
-```bash
-# Installer Ollama : https://ollama.com
-ollama pull gemma4:12b-mlx
-
-# Dans .env : LLM_PROVIDER=ollama
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
 ---
 
 ## Testing & validation
 
-From `commercial-ai-agent/`, run the same checks as CI:
+From the repository root, run the same checks as CI:
 
 ```bash
 python -m compileall -q backend api
@@ -457,25 +399,22 @@ cd frontend && npm ci && npm run build
 
 The pytest fixtures use an isolated SQLite database. Automated checks are not a substitute for live OAuth, real model quality evaluation, provider latency testing or an independent security audit. Use test credentials and synthetic client data when evaluating the application.
 
-## ☁️ Déploiement Vercel
+## ☁️ Déploiement
 
-Le projet est configuré pour Vercel via `vercel.json` avec :
-- **Backend Flask** → fonction Python serverless (`api/index.py`)
-- **Frontend React** → build statique Vite
+Le site React est publié sur Netlify. Les règles de [netlify.toml](netlify.toml) transmettent `/api/*` et `/health` au backend Flask déployé séparément sur Vercel. Les variables privées sont configurées uniquement dans l’environnement Production du projet API. Définir `APP_ENV=production`, `FRONTEND_URL=https://agent.yahya.ink`, les origines CORS autorisées et une clé JWT propre à la production.
+
+Depuis la racine avec les deux CLI authentifiées, préparer le backend dans un répertoire dédié. Sur une nouvelle machine, lier ce répertoire au projet Vercel existant avant le déploiement.
 
 ```bash
-# Première fois
-npm i -g vercel
-vercel login
-vercel link
-
-# Déployer en production
-vercel --prod --yes
+python3.12 scripts/prepare_api.py
+(cd .netlify/api-stage && vercel link --project yahya-commercial-api --scope w3r --yes && vercel deploy --prod --scope w3r)
+npm --prefix frontend ci
+npm --prefix frontend run build
+netlify deploy --prod --no-build --dir frontend/dist --site yahya-commercial-agent
+curl -fsS https://agent.yahya.ink/health
 ```
 
-### Variables à configurer sur Vercel Dashboard
-
-Allez dans **Settings → Environment Variables** de votre projet Vercel et ajoutez toutes les variables de la section ci-dessus.
+Le client OAuth Google doit autoriser l’origine `https://agent.yahya.ink`. La CI GitHub exécute les tests et le build. Les déploiements CLI sont indépendants du push.
 
 ---
 

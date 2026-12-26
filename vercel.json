@@ -1,0 +1,13 @@
+{
+  "framework": null,
+  "functions": {
+    "api/index.py": {
+      "includeFiles": "{backend/**/*.py,templates/**/*.tex,data/products.csv}",
+      "maxDuration": 120
+    }
+  },
+  "rewrites": [
+    { "source": "/health", "destination": "/api/index" },
+    { "source": "/api/(.*)", "destination": "/api/index" }
+  ]
+}
